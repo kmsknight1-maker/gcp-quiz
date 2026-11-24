@@ -74,7 +74,7 @@ h1{text-align:center;color:#1a56db;font-size:1.6rem;margin-bottom:4px}
 <body>
 <div class="wrap">
 <h1>🏥 GCP 임상시험 관리기준 퀴즈</h1>
-<p class="subtitle">ICH GCP E6(R3) 신규·심화 과정 | 총 310문항 (4지선다 220문 + OX 90문)</p>
+<p class="subtitle">ICH GCP E6(R3) 신규·심화 과정<span id="subtitle-count"></span></p>
 
 <!-- START SCREEN -->
 <div id="screen-start">
@@ -89,8 +89,8 @@ h1{text-align:center;color:#1a56db;font-size:1.6rem;margin-bottom:4px}
       <p style="color:#6b7280;font-size:.88rem;margin-top:5px">저장된 오답 문제를 다시 풀어보세요. 중단해도 사라지지 않습니다.</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn btn-danger" onclick="retryWrongs()">🔁 오답만 다시 풀기</button>
-      <button class="btn btn-gray" onclick="clearWrongs()">🗑 초기화</button>
+      <button class="btn btn-danger" onclick="reviewWrongs(savedWrongs)">🔁 오답만 다시 풀기</button>
+      <button class="btn btn-gray" onclick="clearSavedWrongs()">🗑 초기화</button>
     </div>
   </div>
 </div>
@@ -99,13 +99,13 @@ h1{text-align:center;color:#1a56db;font-size:1.6rem;margin-bottom:4px}
   <h2 style="margin-bottom:14px;color:#1e3a8a">📋 문제 유형 선택</h2>
   <div class="mode-grid">
     <div class="mode-card active" data-mode="all" onclick="selectMode(this,'all')">
-      <div class="icon">📚</div><h3>전체</h3><p>4지선다+OX<br>총 310문항</p>
+      <div class="icon">📚</div><h3>전체</h3><p>4지선다+OX<br><span data-question-count="all"></span></p>
     </div>
     <div class="mode-card" data-mode="mcq" onclick="selectMode(this,'mcq')">
-      <div class="icon">4️⃣</div><h3>4지선다</h3><p>220문항</p>
+      <div class="icon">4️⃣</div><h3>4지선다</h3><p data-question-count="mcq"></p>
     </div>
     <div class="mode-card" data-mode="ox" onclick="selectMode(this,'ox')">
-      <div class="icon">⭕</div><h3>O/X 퀴즈</h3><p>90문항</p>
+      <div class="icon">⭕</div><h3>O/X 퀴즈</h3><p data-question-count="ox"></p>
     </div>
   </div>
 </div>
@@ -125,7 +125,7 @@ h1{text-align:center;color:#1a56db;font-size:1.6rem;margin-bottom:4px}
         <option value="30">30문항</option>
         <option value="50">50문항</option>
       </select>
-    </span>
+    </label>
   </div>
 </div>
 <div style="text-align:center;margin-top:8px">
@@ -394,6 +394,7 @@ const ox_raw = [
 // Quiz Logic
 // ============================================================
 let mode = 'all', questions = [], idx = 0, score = 0, wrongs = [], answered = false;
+let reviewingWrongs = false;
 // localStorage 기반 오답 영구 보존
 const STORAGE_KEY = 'gcp_quiz_savedWrongs';
 
@@ -430,10 +431,25 @@ function mergeToSaved(arr) {
   saveWrongsToStorage(); // 변경 즉시 저장
 }
 
+function removeReviewedWrong(question) {
+  if (!reviewingWrongs) return;
+  savedWrongs = savedWrongs.filter(saved => saved.q !== question.q);
+  saveWrongsToStorage();
+}
+
+function updateCountOptions() {
+  const select = document.getElementById('sel-count');
+  const available = questionCounts[mode];
+  select.options[0].textContent = `전체 (${available}문항)`;
+  for (const option of select.options) option.disabled = Number(option.value) > available;
+  if (Number(select.value) > available) select.value = '0';
+}
+
 function selectMode(el, m) {
   document.querySelectorAll('.mode-card').forEach(c=>c.classList.remove('active'));
   el.classList.add('active');
   mode = m;
+  updateCountOptions();
 }
 
 function buildQuestions() {
@@ -456,7 +472,13 @@ function buildQuestions() {
 }
 
 function startQuiz() {
-  questions = buildQuestions();
+  runQuiz(buildQuestions());
+}
+
+function runQuiz(pool, isReview = false) {
+  if (pool.length === 0) return;
+  questions = pool;
+  reviewingWrongs = isReview;
   idx = 0; score = 0; wrongs = [];
   document.getElementById('screen-start').style.display='none';
   document.getElementById('screen-result').style.display='none';
@@ -465,7 +487,6 @@ function startQuiz() {
 }
 
 function restartQuiz() {
-  document.getElementById('screen-result').style.display='none';
   startQuiz();
 }
 
@@ -479,26 +500,16 @@ function goHome() {
   updateWrongPanel();
 }
 
-function retryWrongs() {
-  if (savedWrongs.length === 0) return;
-  const pool = [...savedWrongs];
+function reviewWrongs(source) {
+  const pool = [...source];
   for (let i = pool.length-1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i+1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  // 오답 재시도 시작 → savedWrongs 초기화 (새로 틀리면 다시 쌓임)
-  savedWrongs = [];
-  saveWrongsToStorage();
-  questions = pool;
-  idx = 0; score = 0; wrongs = [];
-  document.getElementById('screen-start').style.display='none';
-  document.getElementById('screen-result').style.display='none';
-  document.getElementById('screen-quiz').style.display='block';
-  updateWrongPanel();
-  showQ();
+  runQuiz(pool, true);
 }
 
-function clearWrongs() {
+function clearSavedWrongs() {
   savedWrongs = [];
   saveWrongsToStorage(); // localStorage에서도 삭제
   updateWrongPanel();
@@ -540,6 +551,7 @@ function answerMCQ(i) {
   const fb = document.getElementById('q-feedback');
   if (i === correct) {
     score++;
+    removeReviewedWrong(q);
     fb.className='feedback show ok';
     fb.innerHTML='✅ 정답! &nbsp;'+q.ex;
   } else {
@@ -566,6 +578,7 @@ function answerOX(ans) {
   const fb = document.getElementById('q-feedback');
   if (ans === correct) {
     score++;
+    removeReviewedWrong(q);
     fb.className='feedback show ok';
     fb.innerHTML=`✅ 정답 (${correct})! &nbsp;`+q.ex;
   } else {
@@ -608,7 +621,7 @@ function showResult() {
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
       <h2 style="color:#dc2626">❌ 오답 노트 (${wrongs.length}문제)</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn btn-danger" onclick="retryWrongs()" style="font-size:.88rem;padding:8px 16px">🔁 오답만 다시 풀기</button>
+        <button class="btn btn-danger" onclick="reviewWrongs(wrongs)" style="font-size:.88rem;padding:8px 16px">🔁 오답만 다시 풀기</button>
         <button class="btn btn-gray" onclick="clearWrongs()" style="font-size:.88rem;padding:8px 16px">🗑 오답 리스트 초기화</button>
       </div>
     </div>
@@ -623,21 +636,6 @@ function showResult() {
   });
   html += '</div></div>';
   ws.innerHTML = html;
-}
-
-function retryWrongs() {
-  if (wrongs.length === 0) return;
-  // shuffle wrongs
-  const pool = [...wrongs];
-  for (let i = pool.length-1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i+1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  questions = pool;
-  idx = 0; score = 0; wrongs = [];
-  document.getElementById('screen-result').style.display='none';
-  document.getElementById('screen-quiz').style.display='block';
-  showQ();
 }
 
 function clearWrongs() {
@@ -838,8 +836,17 @@ const mcq_extra = [
 // mcq 배열에 추가 심화 문제 병합
 mcq_extra.forEach(q => mcq.push(q));
 
-// 페이지 로드 시 오답 패널 복원
+const questionCounts = { all: mcq.length + ox_raw.length, mcq: mcq.length, ox: ox_raw.length };
+
 window.addEventListener('DOMContentLoaded', function() {
+  document.getElementById('subtitle-count').textContent =
+    ` | 총 ${questionCounts.all}문항 (4지선다 ${questionCounts.mcq}문 + OX ${questionCounts.ox}문)`;
+  document.querySelectorAll('[data-question-count]').forEach(element => {
+    const type = element.dataset.questionCount;
+    const prefix = type === 'all' ? '총 ' : '';
+    element.textContent = `${prefix}${questionCounts[type]}문항`;
+  });
+  updateCountOptions();
   updateWrongPanel();
 });
 </script>
