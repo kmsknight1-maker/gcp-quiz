@@ -80,6 +80,7 @@ h1{text-align:center;color:#1a56db;font-size:1.6rem;margin-bottom:4px}
 <div id="screen-start">
 
 <!-- 오답 복습 패널 (savedWrongs 있을 때만 표시) -->
+<p id="wrong-empty" class="subtitle">복습할 오답이 아직 없어요.</p>
 <div id="wrong-panel" class="card wrong-panel" style="display:none">
   <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
     <div>
@@ -416,6 +417,7 @@ let savedWrongs = loadWrongsFromStorage(); // 파일 열 때 자동 복원
 function updateWrongPanel() {
   const panel = document.getElementById('wrong-panel');
   const badge = document.getElementById('wrong-count');
+  document.getElementById('wrong-empty').hidden = savedWrongs.length > 0;
   if (savedWrongs.length > 0) {
     panel.style.display = 'block';
     badge.textContent = savedWrongs.length;
@@ -453,13 +455,7 @@ function selectMode(el, m) {
 }
 
 function buildQuestions() {
-  let pool = [];
-  if (mode === 'all' || mode === 'mcq') {
-    mcq.forEach(q => pool.push({...q, type:'mcq'}));
-  }
-  if (mode === 'all' || mode === 'ox') {
-    ox_raw.forEach(q => pool.push({...q, type:'ox'}));
-  }
+  let pool = [...questionPools[mode]];
   if (document.getElementById('chk-shuffle').checked) {
     for (let i = pool.length-1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i+1));
@@ -836,7 +832,21 @@ const mcq_extra = [
 // mcq 배열에 추가 심화 문제 병합
 mcq_extra.forEach(q => mcq.push(q));
 
-const questionCounts = { all: mcq.length + ox_raw.length, mcq: mcq.length, ox: ox_raw.length };
+const seenQuestions = new Set();
+const questionPools = { all: [], mcq: [], ox: [] };
+for (const [type, source] of [['mcq', mcq], ['ox', ox_raw]]) {
+  for (const question of source) {
+    const key = question.q.trim();
+    if (!key || question.active === false || seenQuestions.has(key)) continue;
+    seenQuestions.add(key);
+    const entry = { ...question, type };
+    questionPools.all.push(entry);
+    questionPools[type].push(entry);
+  }
+}
+const questionCounts = Object.fromEntries(
+  Object.entries(questionPools).map(([type, pool]) => [type, pool.length])
+);
 
 window.addEventListener('DOMContentLoaded', function() {
   document.getElementById('subtitle-count').textContent =
