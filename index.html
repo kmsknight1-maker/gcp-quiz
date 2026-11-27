@@ -18,12 +18,15 @@ h1{text-align:center;color:#1a56db;font-size:1.6rem;margin-bottom:4px}
 .btn-gray{background:#6b7280;color:#fff}.btn-gray:hover{background:#4b5563}
 .btn-outline{background:#fff;color:#1a56db;border:2px solid #1a56db}.btn-outline:hover{background:#eff6ff}
 .mode-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}
+.mode-option{position:relative;display:grid}
+.mode-radio{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .mode-card{padding:16px;border:2px solid #e5e7eb;border-radius:10px;cursor:pointer;text-align:center;transition:all .15s}
 .mode-card:hover{border-color:#1a56db;background:#eff6ff}
-.mode-card.active{border-color:#1a56db;background:#dbeafe}
-.mode-card .icon{font-size:1.8rem;margin-bottom:6px}
-.mode-card h3{font-size:1rem;color:#1e3a8a}
-.mode-card p{font-size:.78rem;color:#6b7280;margin-top:2px}
+.mode-radio:checked + .mode-card{border-color:#1a56db;background:#dbeafe}
+.mode-radio:focus-visible + .mode-card{outline:2px solid #1a56db;outline-offset:3px}
+.mode-card .icon{display:block;font-size:1.8rem;margin-bottom:6px}
+.mode-card .mode-title{display:block;font-size:1rem;color:#1e3a8a;font-weight:700}
+.mode-card .mode-description{display:block;font-size:.78rem;color:#6b7280;margin-top:2px}
 .progress-bar{height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;margin-bottom:16px}
 .progress-fill{height:100%;background:#1a56db;border-radius:4px;transition:width .3s}
 .q-num{font-size:.85rem;color:#6b7280;margin-bottom:6px}
@@ -97,16 +100,28 @@ h1{text-align:center;color:#1a56db;font-size:1.6rem;margin-bottom:4px}
 </div>
 
 <div class="card">
-  <h2 style="margin-bottom:14px;color:#1e3a8a">📋 문제 유형 선택</h2>
-  <div class="mode-grid">
-    <div class="mode-card active" data-mode="all" onclick="selectMode(this,'all')">
-      <div class="icon">📚</div><h3>전체</h3><p>4지선다+OX<br><span data-question-count="all"></span></p>
+  <h2 id="mode-heading" style="margin-bottom:14px;color:#1e3a8a">📋 문제 유형 선택</h2>
+  <div class="mode-grid" role="group" aria-labelledby="mode-heading">
+    <div class="mode-option">
+      <input type="radio" class="mode-radio" id="mode-all" name="quiz-mode" value="all" checked aria-labelledby="mode-title-all" aria-describedby="mode-desc-all">
+      <label class="mode-card" for="mode-all">
+        <span class="icon" aria-hidden="true">📚</span><span class="mode-title" id="mode-title-all">전체</span>
+        <span class="mode-description" id="mode-desc-all">4지선다+OX<br><span data-question-count="all"></span></span>
+      </label>
     </div>
-    <div class="mode-card" data-mode="mcq" onclick="selectMode(this,'mcq')">
-      <div class="icon">4️⃣</div><h3>4지선다</h3><p data-question-count="mcq"></p>
+    <div class="mode-option">
+      <input type="radio" class="mode-radio" id="mode-mcq" name="quiz-mode" value="mcq" aria-labelledby="mode-title-mcq" aria-describedby="mode-desc-mcq">
+      <label class="mode-card" for="mode-mcq">
+        <span class="icon" aria-hidden="true">4️⃣</span><span class="mode-title" id="mode-title-mcq">4지선다</span>
+        <span class="mode-description" id="mode-desc-mcq" data-question-count="mcq"></span>
+      </label>
     </div>
-    <div class="mode-card" data-mode="ox" onclick="selectMode(this,'ox')">
-      <div class="icon">⭕</div><h3>O/X 퀴즈</h3><p data-question-count="ox"></p>
+    <div class="mode-option">
+      <input type="radio" class="mode-radio" id="mode-ox" name="quiz-mode" value="ox" aria-labelledby="mode-title-ox" aria-describedby="mode-desc-ox">
+      <label class="mode-card" for="mode-ox">
+        <span class="icon" aria-hidden="true">⭕</span><span class="mode-title" id="mode-title-ox">O/X 퀴즈</span>
+        <span class="mode-description" id="mode-desc-ox" data-question-count="ox"></span>
+      </label>
     </div>
   </div>
 </div>
@@ -394,7 +409,7 @@ const ox_raw = [
 // ============================================================
 // Quiz Logic
 // ============================================================
-let mode = 'all', questions = [], idx = 0, score = 0, wrongs = [], answered = false;
+let questions = [], idx = 0, score = 0, wrongs = [], answered = false;
 let reviewingWrongs = false;
 // localStorage 기반 오답 영구 보존
 const STORAGE_KEY = 'gcp_quiz_savedWrongs';
@@ -439,23 +454,20 @@ function removeReviewedWrong(question) {
   saveWrongsToStorage();
 }
 
+function selectedMode() {
+  return document.querySelector('input[name="quiz-mode"]:checked').value;
+}
+
 function updateCountOptions() {
   const select = document.getElementById('sel-count');
-  const available = questionCounts[mode];
+  const available = questionCounts[selectedMode()];
   select.options[0].textContent = `전체 (${available}문항)`;
   for (const option of select.options) option.disabled = Number(option.value) > available;
   if (Number(select.value) > available) select.value = '0';
 }
 
-function selectMode(el, m) {
-  document.querySelectorAll('.mode-card').forEach(c=>c.classList.remove('active'));
-  el.classList.add('active');
-  mode = m;
-  updateCountOptions();
-}
-
 function buildQuestions() {
-  let pool = [...questionPools[mode]];
+  let pool = [...questionPools[selectedMode()]];
   if (document.getElementById('chk-shuffle').checked) {
     for (let i = pool.length-1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i+1));
@@ -856,6 +868,7 @@ window.addEventListener('DOMContentLoaded', function() {
     const prefix = type === 'all' ? '총 ' : '';
     element.textContent = `${prefix}${questionCounts[type]}문항`;
   });
+  document.querySelector('.mode-grid').addEventListener('change', updateCountOptions);
   updateCountOptions();
   updateWrongPanel();
 });
